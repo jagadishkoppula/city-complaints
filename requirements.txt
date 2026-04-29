@@ -1,0 +1,31 @@
+# ── Web framework ─────────────────────────────────────────────────────────────
+fastapi==0.111.0          # Async-first API framework; native asyncio, Pydantic v2
+uvicorn[standard]==0.29.0 # ASGI server with uvloop for maximum async throughput
+
+# ── Database ───────────────────────────────────────────────────────────────────
+asyncpg==0.29.0           # Pure-asyncio PostgreSQL driver; no sync overhead
+# PostGIS + pgvector are PostgreSQL extensions installed at DB level, not Python packages
+
+# ── Redis ─────────────────────────────────────────────────────────────────────
+redis[hiredis]==5.0.4     # Async Redis client; hiredis C parser for speed
+arq==0.25.0               # Asyncio job queue backed by Redis; same event loop as FastAPI
+
+# ── Geo / H3 ──────────────────────────────────────────────────────────────────
+h3==3.7.6                 # Uber H3 hexagonal grid; converts lat/lng → 64-bit cell ID
+
+# ── Embeddings ────────────────────────────────────────────────────────────────
+sentence-transformers==3.0.1  # Local inference; all-MiniLM-L6-v2 runs in ~15ms on CPU
+torch==2.3.0                  # Backend for sentence-transformers (CPU build sufficient)
+
+# ── Auth ──────────────────────────────────────────────────────────────────────
+python-jose[cryptography]==3.3.0  # JWT encode/decode; city_id + department_id in claims
+
+# ── Config ────────────────────────────────────────────────────────────────────
+pydantic-settings==2.2.1   # Reads .env into typed Settings object
+
+# ── HTTP client (webhooks) ─────────────────────────────────────────────────────
+httpx==0.27.0              # Async HTTP client for dispatching webhook payloads
+
+# ── Observability ─────────────────────────────────────────────────────────────
+prometheus-fastapi-instrumentator==6.1.0  # Auto-instruments FastAPI with /metrics endpoint
+structlog==24.1.0          # Structured JSON logging; easier to parse in Grafana/Loki

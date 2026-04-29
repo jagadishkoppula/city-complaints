@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 -c \"import h3; help\\(h3.geo_to_h3\\)\")",
+      "Bash(python3 -c ' *)"
+    ]
+  }
+}

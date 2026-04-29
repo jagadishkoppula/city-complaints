@@ -1,0 +1,90 @@
+version: "3.9"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# This docker-compose file spins up the full local development stack:
+#   - PostgreSQL 16 with PostGIS + pgvector extensions
+#   - Redis 7 (used for both job queue via ARQ and H3 geo-cache)
+#   - The FastAPI application
+#   - The ARQ background worker (separate process, same codebase)
+#
+# For production, each service would be deployed independently (RDS, ElastiCache, ECS/K8s)
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+
+  # ── PostgreSQL with PostGIS + pgvector ──────────────────────────────────────
+  # postgis/postgis:16-3.4 bundles PostGIS into PostgreSQL 16.
+  # pgvector is installed via the migrations script (CREATE EXTENSION vector).
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: city_complaints_db
+    environment:
+      POSTGRES_USER: appuser
+      POSTGRES_PASSWORD: apppassword
+      POSTGRES_DB: citycomplaints
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      # Auto-runs SQL files in docker-entrypoint-initdb.d/ on first start
+      - ./migrations:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U appuser -d citycomplaints"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ── Redis 7 ─────────────────────────────────────────────────────────────────
+  # Single Redis instance serves two purposes:
+  #   1. ARQ job queue: complaints are enqueued here after submission
+  #   2. H3 geo-cache: recent complaints indexed by H3 cell for fast pre-filtering
+  redis:
+    image: redis:7-alpine
+    container_name: city_complaints_redis
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes  # Persist queue to disk
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # ── FastAPI application ──────────────────────────────────────────────────────
+  api:
+    build: .
+    container_name: city_complaints_api
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    ports:
+      - "8000:8000"
+    env_file: .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - .:/app  # Mount source for hot reload in dev
+
+  # ── ARQ grouping worker ──────────────────────────────────────────────────────
+  # Runs as a separate process to consume grouping jobs from the Redis queue.
+  # Isolation from the API process means heavy embedding/PostGIS work can't
+  # block API request handling.
+  worker:
+    build: .
+    container_name: city_complaints_worker
+    command: arq app.workers.grouping_worker.WorkerSettings
+    env_file: .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - .:/app
+
+volumes:
+  postgres_data:
+  redis_data:
